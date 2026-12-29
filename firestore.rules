@@ -1,0 +1,316 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - messCodes/{stationCode}: messId, name, stationCode, ownerId (PII-free lookup by exact stationCode)
+// - messes/{messId}: name, stationCode, ownerId, managerName, managerMobile, upiId, payeeName, staticQrDataUrl, morningCutoff, eveningCutoff, cashBalance, createdAt
+// - members/{memberId}: messId, ownerId, userId, name, mobile, rank, previousDue, isActive, createdAt (self-joined members use deterministic ID ${messId}_${uid})
+// - attendance/{attId}: messId, ownerId, memberId, memberName, userId, date, morning, evening, extra, updatedBy, updatedAt
+// - expenses/{expenseId}: messId, ownerId, date, itemName, quantity, unit, amount, category, notes, createdAt
+// - shoppingItems/{itemId}: messId, ownerId, itemName, quantity, unit, estimatedCost, status, createdAt
+// - stockItems/{stockId}: messId, ownerId, itemName, quantity, unit, estimatedValue, updatedAt
+// - payments/{paymentId}: messId, ownerId, memberId, memberName, userId, periodFrom, periodTo, dietsCount, perDietRate, currentAmount, previousDue, totalAmount, status, paidAt, createdAt
+// - handovers/{handoverId}: messId, ownerId, date, outgoingManager, incomingManager, stockTotalValue, cashBalance, pendingDuesTotal, remarks, stockSnapshot, createdAt
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isMessOwner(messId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/messes/$(messId))
+        && get(/databases/$(database)/documents/messes/$(messId)).data.ownerId == request.auth.uid;
+    }
+
+    function isMessMember(messId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/members/$(messId + '_' + request.auth.uid));
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    }
+
+    function isValidMessCode(data) {
+      return data.keys().hasAll(['messId', 'name', 'stationCode', 'ownerId'])
+        && data.keys().hasOnly(['messId', 'name', 'stationCode', 'ownerId'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.stationCode is string && data.stationCode.size() >= 2 && data.stationCode.size() <= 40 && data.stationCode.matches("^[A-Z0-9-]+$")
+        && data.ownerId is string && data.ownerId.size() <= 128;
+    }
+
+    function isValidMess(data) {
+      return data.keys().hasAll(['name', 'stationCode', 'ownerId', 'morningCutoff', 'eveningCutoff', 'createdAt'])
+        && data.keys().hasOnly(['name', 'stationCode', 'ownerId', 'managerName', 'managerMobile', 'upiId', 'payeeName', 'staticQrDataUrl', 'morningCutoff', 'eveningCutoff', 'cashBalance', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.stationCode is string && data.stationCode.size() >= 2 && data.stationCode.size() <= 40 && data.stationCode.matches("^[A-Z0-9-]+$")
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.get('managerName', '') is string && data.get('managerName', '').size() <= 100
+        && data.get('managerMobile', '') is string && data.get('managerMobile', '').size() <= 20
+        && data.get('upiId', '') is string && data.get('upiId', '').size() <= 100
+        && data.get('payeeName', '') is string && data.get('payeeName', '').size() <= 100
+        && data.get('staticQrDataUrl', '') is string && data.get('staticQrDataUrl', '').size() <= 200000
+        && data.morningCutoff is string && data.morningCutoff.size() <= 10
+        && data.eveningCutoff is string && data.eveningCutoff.size() <= 10
+        && data.get('cashBalance', 0) is number
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'name', 'mobile', 'previousDue', 'isActive', 'createdAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'userId', 'name', 'mobile', 'rank', 'previousDue', 'isActive', 'createdAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.get('userId', '') is string && data.get('userId', '').size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.mobile is string && data.mobile.size() <= 20
+        && data.get('rank', '') is string && data.get('rank', '').size() <= 60
+        && data.previousDue is number && data.previousDue >= 0
+        && data.isActive is bool
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'memberId', 'date', 'morning', 'evening', 'extra', 'updatedAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'memberId', 'memberName', 'userId', 'date', 'morning', 'evening', 'extra', 'updatedBy', 'updatedAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.memberId is string && data.memberId.size() <= 128
+        && data.get('memberName', '') is string && data.get('memberName', '').size() <= 100
+        && data.get('userId', '') is string && data.get('userId', '').size() <= 128
+        && isValidDateStr(data.date)
+        && data.morning is bool
+        && data.evening is bool
+        && data.extra is number && data.extra >= 0 && data.extra <= 20
+        && data.get('updatedBy', '') is string && data.get('updatedBy', '').size() <= 128
+        && data.updatedAt is string && data.updatedAt.size() <= 50;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'date', 'itemName', 'quantity', 'unit', 'amount', 'createdAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'date', 'itemName', 'quantity', 'unit', 'amount', 'category', 'notes', 'createdAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && isValidDateStr(data.date)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.quantity is number && data.quantity >= 0
+        && data.unit is string && data.unit.size() <= 30
+        && data.amount is number && data.amount >= 0
+        && data.get('category', '') is string && data.get('category', '').size() <= 60
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 300
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidShoppingItem(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'itemName', 'quantity', 'unit', 'status', 'createdAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'itemName', 'quantity', 'unit', 'estimatedCost', 'status', 'createdAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.quantity is number && data.quantity >= 0
+        && data.unit is string && data.unit.size() <= 30
+        && data.get('estimatedCost', 0) is number && data.get('estimatedCost', 0) >= 0
+        && data.status in ['needed', 'purchased']
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidStockItem(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'itemName', 'quantity', 'unit', 'estimatedValue', 'updatedAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'itemName', 'quantity', 'unit', 'estimatedValue', 'updatedAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.quantity is number && data.quantity >= 0
+        && data.unit is string && data.unit.size() <= 30
+        && data.estimatedValue is number && data.estimatedValue >= 0
+        && data.updatedAt is string && data.updatedAt.size() <= 50;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'memberId', 'periodFrom', 'periodTo', 'totalAmount', 'status', 'createdAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'memberId', 'memberName', 'userId', 'periodFrom', 'periodTo', 'dietsCount', 'perDietRate', 'currentAmount', 'previousDue', 'totalAmount', 'status', 'paidAt', 'createdAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.memberId is string && data.memberId.size() <= 128
+        && data.get('memberName', '') is string && data.get('memberName', '').size() <= 100
+        && data.get('userId', '') is string && data.get('userId', '').size() <= 128
+        && isValidDateStr(data.periodFrom)
+        && isValidDateStr(data.periodTo)
+        && data.get('dietsCount', 0) is number && data.get('dietsCount', 0) >= 0
+        && data.get('perDietRate', 0) is number && data.get('perDietRate', 0) >= 0
+        && data.get('currentAmount', 0) is number && data.get('currentAmount', 0) >= 0
+        && data.get('previousDue', 0) is number && data.get('previousDue', 0) >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.status in ['paid', 'pending']
+        && data.get('paidAt', '') is string && data.get('paidAt', '').size() <= 50
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidHandover(data) {
+      return data.keys().hasAll(['messId', 'ownerId', 'date', 'outgoingManager', 'incomingManager', 'stockTotalValue', 'cashBalance', 'createdAt'])
+        && data.keys().hasOnly(['messId', 'ownerId', 'date', 'outgoingManager', 'incomingManager', 'stockTotalValue', 'cashBalance', 'pendingDuesTotal', 'remarks', 'stockSnapshot', 'createdAt'])
+        && data.messId is string && data.messId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && isValidDateStr(data.date)
+        && data.outgoingManager is string && data.outgoingManager.size() >= 1 && data.outgoingManager.size() <= 100
+        && data.incomingManager is string && data.incomingManager.size() >= 1 && data.incomingManager.size() <= 100
+        && data.stockTotalValue is number && data.stockTotalValue >= 0
+        && data.cashBalance is number
+        && data.get('pendingDuesTotal', 0) is number && data.get('pendingDuesTotal', 0) >= 0
+        && data.get('remarks', '') is string && data.get('remarks', '').size() <= 500
+        && data.get('stockSnapshot', '') is string && data.get('stockSnapshot', '').size() <= 20000
+        && data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isNotPastDateIST(d) {
+      return timestamp.date(int(d[0:4]), int(d[5:7]), int(d[8:10])) + duration.time(18, 30, 0) >= request.time;
+    }
+
+    match /messCodes/{stationCode} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.stationCode == stationCode
+        && isValidMessCode(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidMessCode(request.resource.data)
+        && areImmutableFieldsUnchanged(['messId', 'stationCode', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /messes/{messId} {
+      allow get: if isMessOwner(messId) || isMessMember(messId);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidMess(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidMess(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'stationCode', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /members/{memberId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || resource.data.get('userId', '') == request.auth.uid);
+      allow create: if (isAuthenticated()
+        && isValidMember(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == get(/databases/$(database)/documents/messes/$(request.resource.data.messId)).data.ownerId)
+        || (isAuthenticated()
+          && isValidMember(request.resource.data)
+          && memberId == (request.resource.data.messId + '_' + request.auth.uid)
+          && exists(/databases/$(database)/documents/messes/$(request.resource.data.messId))
+          && request.resource.data.ownerId == get(/databases/$(database)/documents/messes/$(request.resource.data.messId)).data.ownerId
+          && request.resource.data.get('userId', '') == request.auth.uid
+          && request.resource.data.previousDue == 0);
+      allow update: if isAuthenticated()
+        && isValidMember(request.resource.data)
+        && areImmutableFieldsUnchanged(['messId', 'ownerId', 'createdAt'])
+        && (resource.data.ownerId == request.auth.uid
+          || (resource.data.get('userId', '') == request.auth.uid && areImmutableFieldsUnchanged(['userId', 'previousDue', 'isActive'])));
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /attendance/{attId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || resource.data.get('userId', '') == request.auth.uid);
+      allow create: if isAuthenticated()
+        && isValidAttendance(request.resource.data)
+        && attId == (request.resource.data.messId + '_' + request.resource.data.memberId + '_' + request.resource.data.date)
+        && exists(/databases/$(database)/documents/messes/$(request.resource.data.messId))
+        && request.resource.data.ownerId == get(/databases/$(database)/documents/messes/$(request.resource.data.messId)).data.ownerId
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && (request.resource.data.ownerId == request.auth.uid
+          || (isNotPastDateIST(request.resource.data.date)
+            && exists(/databases/$(database)/documents/members/$(request.resource.data.memberId))
+            && get(/databases/$(database)/documents/members/$(request.resource.data.memberId)).data.messId == request.resource.data.messId
+            && get(/databases/$(database)/documents/members/$(request.resource.data.memberId)).data.get('userId', '') == request.auth.uid
+            && request.resource.data.get('userId', '') == request.auth.uid));
+      allow update: if isAuthenticated()
+        && isValidAttendance(request.resource.data)
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && ((resource.data.ownerId == request.auth.uid && areImmutableFieldsUnchanged(['messId', 'ownerId', 'memberId', 'date']))
+          || (resource.data.get('userId', '') == request.auth.uid
+            && isNotPastDateIST(resource.data.date)
+            && areImmutableFieldsUnchanged(['messId', 'ownerId', 'memberId', 'userId', 'date'])));
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /expenses/{expenseId} {
+      allow get, list: if isMessOwner(resource.data.messId) || isMessMember(resource.data.messId);
+      allow create: if isAuthenticated()
+        && isValidExpense(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && isValidExpense(request.resource.data)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['messId', 'ownerId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /shoppingItems/{itemId} {
+      allow get, list: if isMessOwner(resource.data.messId) || isMessMember(resource.data.messId);
+      allow create: if isAuthenticated()
+        && isValidShoppingItem(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && isValidShoppingItem(request.resource.data)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['messId', 'ownerId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /stockItems/{stockId} {
+      allow get, list: if isMessOwner(resource.data.messId) || isMessMember(resource.data.messId);
+      allow create: if isAuthenticated()
+        && isValidStockItem(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && isValidStockItem(request.resource.data)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['messId', 'ownerId']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /payments/{paymentId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || resource.data.get('userId', '') == request.auth.uid);
+      allow create: if isAuthenticated()
+        && isValidPayment(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && isValidPayment(request.resource.data)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['messId', 'ownerId', 'memberId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /handovers/{handoverId} {
+      allow get, list: if isMessOwner(resource.data.messId) || isMessMember(resource.data.messId);
+      allow create: if isAuthenticated()
+        && isValidHandover(request.resource.data)
+        && isMessOwner(request.resource.data.messId)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && isValidHandover(request.resource.data)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['messId', 'ownerId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

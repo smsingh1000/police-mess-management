@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "Mess": {
+      "title": "Police Mess",
+      "description": "A police station mess workspace managed by a Mess Manager",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "stationCode": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 100 },
+        "managerMobile": { "type": "string", "maxLength": 20 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "payeeName": { "type": "string", "maxLength": 100 },
+        "staticQrDataUrl": { "type": "string", "maxLength": 200000 },
+        "morningCutoff": { "type": "string", "maxLength": 10 },
+        "eveningCutoff": { "type": "string", "maxLength": 10 },
+        "cashBalance": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["name", "stationCode", "ownerId", "morningCutoff", "eveningCutoff", "createdAt"]
+    },
+    "Member": {
+      "title": "Mess Member",
+      "description": "Police personnel enrolled in a mess",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "rank": { "type": "string", "maxLength": 60 },
+        "previousDue": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "name", "mobile", "previousDue", "isActive", "createdAt"]
+    },
+    "Attendance": {
+      "title": "Meal Attendance",
+      "description": "Daily morning, evening, and extra diet record for a member",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 12, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "morning": { "type": "boolean" },
+        "evening": { "type": "boolean" },
+        "extra": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "memberId", "date", "morning", "evening", "extra", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Mess Expense",
+      "description": "Ration, vegetable, fuel, or grocery purchase entry",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 12, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 30 },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "date", "itemName", "quantity", "unit", "amount", "createdAt"]
+    },
+    "ShoppingItem": {
+      "title": "Shopping Item",
+      "description": "Item needed to be purchased for the mess",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 30 },
+        "estimatedCost": { "type": "number" },
+        "status": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "itemName", "quantity", "unit", "status", "createdAt"]
+    },
+    "StockItem": {
+      "title": "Stock Item",
+      "description": "Available ration/inventory item in mess store",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 30 },
+        "estimatedValue": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "itemName", "quantity", "unit", "estimatedValue", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Member Payment",
+      "description": "Generated period bill and payment status for a member",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "periodFrom": { "type": "string", "maxLength": 12 },
+        "periodTo": { "type": "string", "maxLength": 12 },
+        "dietsCount": { "type": "number" },
+        "perDietRate": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "previousDue": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "maxLength": 20 },
+        "paidAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "memberId", "periodFrom", "periodTo", "totalAmount", "status", "createdAt"]
+    },
+    "Handover": {
+      "title": "Mess Handover",
+      "description": "Mess manager charge handover record with stock and balance",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 12 },
+        "outgoingManager": { "type": "string", "maxLength": 100 },
+        "incomingManager": { "type": "string", "maxLength": 100 },
+        "stockTotalValue": { "type": "number" },
+        "cashBalance": { "type": "number" },
+        "pendingDuesTotal": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "stockSnapshot": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["messId", "ownerId", "date", "outgoingManager", "incomingManager", "stockTotalValue", "cashBalance", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/messes/{messId}": { "schema": "Mess", "description": "Police station mess workspaces" },
+    "/members/{memberId}": { "schema": "Member", "description": "Mess members" },
+    "/attendance/{attId}": { "schema": "Attendance", "description": "Meal attendance records" },
+    "/expenses/{expenseId}": { "schema": "Expense", "description": "Ration and grocery expenses" },
+    "/shoppingItems/{itemId}": { "schema": "ShoppingItem", "description": "Items to purchase" },
+    "/stockItems/{stockId}": { "schema": "StockItem", "description": "Available mess stock" },
+    "/payments/{paymentId}": { "schema": "Payment", "description": "Member billing and payment records" },
+    "/handovers/{handoverId}": { "schema": "Handover", "description": "Mess manager handover records" }
+  }
+}

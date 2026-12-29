@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "causal-battery-04flp",
+    "production": "causal-battery-04flp"
+  }
+}
